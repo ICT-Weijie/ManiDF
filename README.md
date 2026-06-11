@@ -1,4 +1,4 @@
-# ManiDF: Manifold-aware Distortion Fusion Network for Irregular Time Series Forecasting
+# ManiDF: A Manifold Distortion Field for Irregular Multivariate Time Series Forecasting
 
 ## Overview
 
