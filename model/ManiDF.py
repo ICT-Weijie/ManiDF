@@ -1,9 +1,9 @@
 """
-ManiDF: Manifold-aware Distortion Fusion Network for Irregular Time Series Forecasting
+ManiDF: A Manifold Distortion Field for Irregular Multivariate Time Series Forecasting
 
 Architecture:
 1. Distortion-aware Embedding:
-   - Compute distortion (missing_rate + time_delta) and embed into features
+   - Embed step-level distortion from missing coverage and normalized time gaps
    - Combined with time embedding and value embedding
 
 2. Spatio-Temporal Encoder (Sequence-level):
@@ -12,7 +12,7 @@ Architecture:
    - GNN for inter-variable modeling
 
 3. Distortion-weighted Aggregation:
-   - Compute weight_distortion (interval_irregularity + density_fluctuation)
+   - Estimate variable-level distortion from interval irregularity and fluctuations in local observation density
    - Weighted aggregation to get variable-level representations
 
 4. Post-aggregation Variable Relationship Modeling:
@@ -142,7 +142,7 @@ class ManiDF(nn.Module):
         self.d_model = args.hid_dim
         self.alpha = getattr(args, "dist_alpha", 1.0)
         self.beta = getattr(args, "dist_beta", 1.0)
-        # Learnable weights for weight_distortion aggregation
+        # Learnable coefficients for the two components of variable-level distortion
         self.gamma = nn.Parameter(torch.tensor(0.5), requires_grad=True)
         self.delta = nn.Parameter(torch.tensor(0.5), requires_grad=True)
         self.density_window = int(getattr(args, "density_window", 10))
@@ -233,8 +233,8 @@ class ManiDF(nn.Module):
         ).to(self.device)
 
     # --- Distortion computation methods ---
-    def _compute_distortion(self, tt, mask):
-        """Compute point-level distortion from missing rate and time delta."""
+    def _compute_step_distortion(self, tt, mask):
+        """Compute one step-level distortion score per time step."""
         B, L, D = mask.shape
         if L == 0:
             return torch.zeros((B, 0, 1), device=mask.device)
@@ -305,8 +305,8 @@ class ManiDF(nn.Module):
         density_std = torch.tanh(std)
         return density_std.view(B, D, L).permute(0, 2, 1)
 
-    def _compute_weight_distortion(self, tt, mask):
-        """Compute series-level weight distortion for aggregation."""
+    def _compute_variable_distortion(self, tt, mask):
+        """Compute a variable-level distortion score for each variable at each time step."""
         B, L, D = mask.shape
         if L == 0: return torch.zeros((B, 0, D), device=mask.device)
         irregularity = self._compute_interval_irregularity(tt, mask).unsqueeze(dim=1).expand(B, L, D)
@@ -383,16 +383,16 @@ class ManiDF(nn.Module):
             return torch.zeros((1, B, Lp, D), device=observed_data.device)
 
         # 1. Embedding
-        distortion = self._compute_distortion(observed_tp, observed_mask)
-        emb = self.enc_embedding(observed_tp, observed_data, observed_mask, distortion)
+        step_distortion = self._compute_step_distortion(observed_tp, observed_mask)
+        emb = self.enc_embedding(observed_tp, observed_data, observed_mask, step_distortion)
         # emb: [B*D, L, d_model]
 
         # 2. Backbone Processing
         seq_out = self.run_backbone(emb) # [B*D, L, d_model]
 
         # 3. Distortion-weighted Aggregation
-        weight_distortion = self._compute_weight_distortion(observed_tp, observed_mask)
-        w_time = (1.0 - weight_distortion).permute(0, 2, 1).reshape(B * D, L)
+        variable_distortion = self._compute_variable_distortion(observed_tp, observed_mask)
+        w_time = (1.0 - variable_distortion).permute(0, 2, 1).reshape(B * D, L)
         mask_var = observed_mask.permute(0, 2, 1).reshape(B * D, L)
         weights = w_time * mask_var
         weight_sum = weights.sum(dim=1, keepdim=True)
