@@ -13,9 +13,6 @@ import torch.optim as optim
 import lib.utils as utils
 from lib.parse_datasets import parse_datasets
 from model.ManiDF import ManiDF
-from model.ManiDF_wo_Step import ManiDF_wo_Step
-from model.ManiDF_wo_Var import ManiDF_wo_Var
-from model.ManiDF_wo_Step_wo_Var import ManiDF_wo_Step_wo_Var
 from lib.evaluation import compute_all_losses, evaluation, evaluation_and_save_predictions
 
 parser = argparse.ArgumentParser('IMTS Forecasting')
@@ -25,7 +22,7 @@ parser.add_argument('-n',  type=int, default=int(1e8), help="Size of the dataset
 parser.add_argument('--hop', type=int, default=1, help="hops in GNN")
 parser.add_argument('--nhead', type=int, default=1, help="heads in Transformer")
 parser.add_argument('--tf_layer', type=int, default=1, help="# of layer in Transformer")
-parser.add_argument('--nlayer', type=int, default=1, help="# of layer in TSmodel")
+parser.add_argument('--nlayer', type=int, default=1, help="Number of layers in the ManiDF encoder")
 parser.add_argument('--epoch', type=int, default=1000, help="training epoches")
 parser.add_argument('--patience', type=int, default=10, help="patience for early stop")
 parser.add_argument('--history', type=int, default=24, help="number of hours (months for ushcn and ms for activity) as historical window")
@@ -47,7 +44,7 @@ parser.add_argument('--data-root', default='../data', help="Directory containing
 # value 0 means using original time granularity, Value 1 means quantization by 1 hour,
 # value 0.1 means quantization by 0.1 hour = 6 min, value 0.016 means quantization by 0.016 hour = 1 min
 parser.add_argument('--quantization', type=float, default=0.0, help="Quantization on the physionet dataset.")
-parser.add_argument('--model', type=str, default='ManiDF', help="Model name")
+parser.add_argument('--model', choices=['ManiDF'], default='ManiDF', help="Forecasting model")
 parser.add_argument('--outlayer', type=str, default='Linear', help="Output layer type")
 parser.add_argument('-hd', '--hid_dim', type=int, default=64, help="Number of units per hidden layer")
 parser.add_argument('-td', '--te_dim', type=int, default=10, help="Number of units for time encoding")
@@ -74,26 +71,9 @@ if __name__ == '__main__':
 	input_command = " ".join(sys.argv)
 
 	##################################################################
-	if args.model in ['ManiDF', 'ManiDF_wo_Step', 'ManiDF_wo_Var', 'ManiDF_wo_Step_wo_Var']:
-		use_patch_ts = False
-	else:
-		raise ValueError(f"Unknown model name: {args.model}. Available: ManiDF, ManiDF_wo_Step, ManiDF_wo_Var, ManiDF_wo_Step_wo_Var")
-
-	data_obj = parse_datasets(args, patch_ts=use_patch_ts)
-	input_dim = data_obj["input_dim"]
-
-	### Model setting ###
-	args.ndim = input_dim
-	if args.model == 'ManiDF':
-		model = ManiDF(args).to(args.device)
-	elif args.model == 'ManiDF_wo_Step':
-		model = ManiDF_wo_Step(args).to(args.device)
-	elif args.model == 'ManiDF_wo_Var':
-		model = ManiDF_wo_Var(args).to(args.device)
-	elif args.model == 'ManiDF_wo_Step_wo_Var':
-		model = ManiDF_wo_Step_wo_Var(args).to(args.device)
-	else:
-		raise ValueError(f"Unknown model name: {args.model}")
+	data_obj = parse_datasets(args, patch_ts=False)
+	args.ndim = data_obj["input_dim"]
+	model = ManiDF(args).to(args.device)
 
 	### Model parameters ###
 	total_params = sum(p.numel() for p in model.parameters())
