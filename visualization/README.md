@@ -47,7 +47,7 @@ The four scripts plot the experiment summaries already recorded in their source.
 
 ## Paper comparison plots
 
-The comparison scripts read the paths in the configuration at the top of each file. Run them from `visualization/`. Set `ours` to the desired ManiDF prediction archive, for example `../predictions/seed_1/<filename>.npz`. Supply APN and, where listed, baseline forecasts separately. The compared archives must use matching test samples, variable order and masks. This repository trains ManiDF and its ablations.
+The comparison scripts read the paths in the configuration at the top of each file. Run them from `visualization/`. The `manidf` path defaults to the seed-1 prediction archive written by `bash scripts/run_ManiDF.sh` for that dataset. Change it to select another run. Set the `apn` path to an external APN archive and, for `plot_psr_multi_dataset.py`, the `baseline` path to an independently generated baseline archive. The compared archives must use matching test samples, variable order and masks. This repository provides the ManiDF training code.
 
 | Script | Required input | Outputs in the repository's `predictions/` directory |
 | --- | --- | --- |
@@ -56,6 +56,8 @@ The comparison scripts read the paths in the configuration at the top of each fi
 | `plot_psr_physionet.py` | PhysioNet APN and ManiDF archives | `psr_physionet_selected.png` |
 | `plot_psr_mimic_selected.py` | MIMIC APN and ManiDF archives | `psr_mimic_selected.png` |
 | `plot_psr_from_raw.py` | Processed Activity tensor at `../data/activity/processed/data.pt`, relative to `visualization/`. Set `RAW_DATA_PATH` for another data root. | `psr_raw_subject0_var0.png` with the default indices |
+
+The archived `figures/psr_multi_dataset_comparison.png` uses the label `DSM`. The camera-ready Figure 2 compares ground truth, APN and ManiDF on MIMIC and USHCN. [Figure 2](figures/intro_phase_space_mimic_ushcn.jpg)
 
 For example, after setting the paths in `plot_psr_physionet.py`:
 
