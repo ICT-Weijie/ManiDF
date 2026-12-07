@@ -4,7 +4,6 @@ import numpy as np
 import tarfile
 import torch
 from torch.utils.data import DataLoader
-from torchvision.datasets.utils import download_url
 from lib.utils import get_device
 
 # Adapted from: https://github.com/rtqichen/time-series-datasets
@@ -57,6 +56,7 @@ class PersonActivity(object):
 		n_samples = None, device = torch.device("cpu")):
 
 		self.root = root
+		self.device = device
 		self.reduce = reduce
 		# self.max_seq_length = max_seq_length
 
@@ -66,10 +66,7 @@ class PersonActivity(object):
 		if not self._check_exists():
 			raise RuntimeError('Dataset not found. You can use download=True to download it')
 		
-		if device == torch.device("cpu"):
-			self.data = torch.load(os.path.join(self.processed_folder, self.data_file), map_location='cpu')
-		else:
-			self.data = torch.load(os.path.join(self.processed_folder, self.data_file))
+		self.data = torch.load(os.path.join(self.processed_folder, self.data_file), map_location=device)
 
 		if n_samples is not None:
 			print('Total records:', len(self.data))
@@ -78,8 +75,6 @@ class PersonActivity(object):
 	def download(self):
 		if self._check_exists():
 			return
-
-		self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
 		os.makedirs(self.raw_folder, exist_ok=True)
 		os.makedirs(self.processed_folder, exist_ok=True)
@@ -103,7 +98,7 @@ class PersonActivity(object):
 
 		for url in self.urls:
 			filename = url.rpartition('/')[2]
-			download_url(url, self.raw_folder, filename, None)
+			utils.download_raw_file(url, self.raw_folder, filename)
 
 			print('Processing {}...'.format(filename))
 

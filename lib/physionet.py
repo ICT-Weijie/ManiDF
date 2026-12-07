@@ -6,7 +6,6 @@ import tarfile
 import torch
 from torch.nn.utils.rnn import pad_sequence
 from torch.utils.data import DataLoader
-from torchvision.datasets.utils import download_url
 from lib.utils import get_device
 
 # Adapted from: https://github.com/rtqichen/time-series-datasets
@@ -35,6 +34,7 @@ class PhysioNet(object):
 		quantization = None, n_samples = None, device = torch.device("cpu")):
 
 		self.root = root
+		self.device = device
 		self.reduce = "average"
 		self.quantization = quantization
 
@@ -44,14 +44,9 @@ class PhysioNet(object):
 		if not self._check_exists():
 			raise RuntimeError('Dataset not found. You can use download=True to download it')
 		
-		if device == torch.device("cpu"):
-			data_a = torch.load(os.path.join(self.processed_folder, self.set_a), map_location='cpu')
-			data_b = torch.load(os.path.join(self.processed_folder, self.set_b), map_location='cpu')
-			data_c = torch.load(os.path.join(self.processed_folder, self.set_c), map_location='cpu')
-		else:
-			data_a = torch.load(os.path.join(self.processed_folder, self.set_a))
-			data_b = torch.load(os.path.join(self.processed_folder, self.set_b))
-			data_c = torch.load(os.path.join(self.processed_folder, self.set_c))
+		data_a = torch.load(os.path.join(self.processed_folder, self.set_a), map_location=device)
+		data_b = torch.load(os.path.join(self.processed_folder, self.set_b), map_location=device)
+		data_c = torch.load(os.path.join(self.processed_folder, self.set_c), map_location=device)
 
 		self.data = data_a + data_b + data_c # a list with length 12000
 
@@ -63,15 +58,16 @@ class PhysioNet(object):
 		if self._check_exists():
 			return
 
-		self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-
 		os.makedirs(self.raw_folder, exist_ok=True)
 		os.makedirs(self.processed_folder, exist_ok=True)
 
 		for url in self.urls:
-			filename = url.rpartition('/')[2]
-			download_url(url, self.raw_folder, filename, None)
-			tar = tarfile.open(os.path.join(self.raw_folder, filename), "r:gz")
+			legacy_filename = url.rpartition('/')[2]
+			filename = legacy_filename.split('?')[0]
+			if os.path.isfile(os.path.join(self.raw_folder, legacy_filename)):
+				filename = legacy_filename
+			archive_path = utils.download_raw_file(url, self.raw_folder, filename)
+			tar = tarfile.open(archive_path, "r:gz")
 			tar.extractall(self.raw_folder)
 			tar.close()
 

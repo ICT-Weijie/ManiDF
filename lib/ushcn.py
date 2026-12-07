@@ -20,10 +20,7 @@ class USHCN(object):
 
         self.process()
 
-        if device == torch.device("cpu"):
-            self.data = torch.load(os.path.join(self.processed_folder, 'ushcn.pt'), map_location='cpu')
-        else:
-            self.data = torch.load(os.path.join(self.processed_folder, 'ushcn.pt'))
+        self.data = torch.load(os.path.join(self.processed_folder, 'ushcn.pt'), map_location=device)
 
         if n_samples is not None:
             print('Total records:', len(self.data))
@@ -35,6 +32,11 @@ class USHCN(object):
         
         filename = os.path.join(self.raw_folder, 'small_chunked_sporadic.csv')
         
+        if not os.path.isfile(filename):
+            raise FileNotFoundError(
+                f"Missing USHCN input: {filename}. Place the prepared CSV there "
+                "or point --data-root to the directory containing the dataset folders."
+            )
         os.makedirs(self.processed_folder, exist_ok=True)
 
         print('Processing {}...'.format(filename))

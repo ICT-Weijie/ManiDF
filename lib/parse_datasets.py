@@ -21,6 +21,7 @@ def parse_datasets(args, patch_ts=False, length_stat=False):
 
 	device = args.device
 	dataset_name = args.dataset
+	dataset_dir = os.path.join(os.path.expanduser(getattr(args, "data_root", "../data")), dataset_name)
 
 	##################################################################
 	### PhysioNet dataset ### 
@@ -29,10 +30,10 @@ def parse_datasets(args, patch_ts=False, length_stat=False):
 
 		### list of tuples (record_id, tt, vals, mask) ###
 		if dataset_name == "physionet":
-			total_dataset = PhysioNet('../data/physionet', quantization = args.quantization,
+			total_dataset = PhysioNet(dataset_dir, quantization = args.quantization,
 											download=True, n_samples = args.n, device = device)
 		elif dataset_name == "mimic":
-			total_dataset = MIMIC('../data/mimic/', n_samples = args.n, device = device)
+			total_dataset = MIMIC(dataset_dir, n_samples = args.n, device = device)
 
 		# Shuffle and split
 		seen_data, test_data = model_selection.train_test_split(total_dataset, train_size= 0.8, random_state = 42, shuffle = True)
@@ -94,7 +95,7 @@ def parse_datasets(args, patch_ts=False, length_stat=False):
 		args.pred_window = 1 # predict future one month
 
 		### list of tuples (record_id, tt, vals, mask) ###
-		total_dataset = USHCN('../data/ushcn/', n_samples = args.n, device = device)
+		total_dataset = USHCN(dataset_dir, n_samples = args.n, device = device)
 
 		# Shuffle and split
 		seen_data, test_data = model_selection.train_test_split(total_dataset, train_size= 0.8, random_state = 42, shuffle = True)
@@ -158,7 +159,7 @@ def parse_datasets(args, patch_ts=False, length_stat=False):
 	elif dataset_name == "activity":
 		args.pred_window = 1000 # predict future 1000 ms
 
-		total_dataset = PersonActivity('../data/activity/', n_samples = args.n, download=True, device = device)
+		total_dataset = PersonActivity(dataset_dir, n_samples = args.n, download=True, device = device)
 
 		# Shuffle and split
 		seen_data, test_data = model_selection.train_test_split(total_dataset, train_size= 0.8, random_state = 42, shuffle = True)

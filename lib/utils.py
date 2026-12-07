@@ -24,6 +24,17 @@ def setup_seed(seed):
 	torch.backends.cudnn.deterministic = True
     
 
+def download_raw_file(url, folder, filename):
+	path = os.path.join(folder, filename)
+	if not os.path.isfile(path):
+		from torchvision.datasets.utils import download_url
+		try:
+			download_url(url, folder, filename)
+		except (OSError, RuntimeError) as exc:
+			raise RuntimeError(f"Could not download {url}. Place the raw file at {path} and retry.") from exc
+	return path
+
+
 def makedirs(dirname):
 	if not os.path.exists(dirname):
 		os.makedirs(dirname)

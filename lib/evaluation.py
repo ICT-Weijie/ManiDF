@@ -268,18 +268,15 @@ def compute_error(truth, pred_y, mask, func, reduce, norm_dict=None):
 	elif(func == "MAE"):
 		error = torch.abs(truth_repeated - pred_y) * mask # (n_traj_samples, n_batch, n_tp, n_dim)
 	elif(func == "MAPE"):
-		if(norm_dict == None):
-			mask = (truth_repeated != 0) * mask
-			truth_div = truth_repeated + (truth_repeated == 0) * 1e-8
-			error = torch.abs(truth_repeated - pred_y) / truth_div * mask
-		else:
-			data_max = norm_dict["data_max"]
+		if norm_dict is not None:
 			data_min = norm_dict["data_min"]
-			truth_rescale = truth_repeated * (data_max - data_min) + data_min
-			pred_y_rescale = pred_y * (data_max - data_min) + data_min
-			mask = (truth_rescale != 0) * mask
-			truth_rescale_div = truth_rescale + (truth_rescale == 0) * 1e-8
-			error = torch.abs(truth_rescale - pred_y_rescale) / truth_rescale_div * mask
+			scale = norm_dict["data_max"] - data_min
+			truth_repeated = truth_repeated * scale + data_min
+			pred_y = pred_y * scale + data_min
+		nonzero = truth_repeated != 0
+		mask = mask * nonzero
+		denominator = truth_repeated.abs().masked_fill(~nonzero, 1)
+		error = (truth_repeated - pred_y).abs() / denominator * mask
 	else:
 		raise Exception("Error function not specified")
 
@@ -475,8 +472,8 @@ def evaluation_and_save_predictions(model, dataloader, n_batches, save_path):
 	
 	# Create save directory if not exists
 	save_dir = os.path.dirname(save_path)
-	if save_dir and not os.path.exists(save_dir):
-		os.makedirs(save_dir)
+	if save_dir:
+		os.makedirs(save_dir, exist_ok=True)
 	
 	# Save predictions
 	np.savez(save_path,
