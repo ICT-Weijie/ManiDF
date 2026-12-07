@@ -584,9 +584,6 @@ def compute_loss_all_batches(model,
 			classif_predictions = classif_predictions[idx_not_nan]
 			all_test_labels = all_test_labels[idx_not_nan]
 
-			dirname = "plots/" + str(experimentID) + "/"
-			os.makedirs(dirname, exist_ok=True)
-			
 			total["auc"] = 0.
 			if torch.sum(all_test_labels) != 0.:
 				print("Number of labeled examples: {}".format(len(all_test_labels.reshape(-1))))
