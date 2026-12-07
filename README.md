@@ -8,11 +8,11 @@
 
 In irregular multivariate time series, variables are observed at different times. Aligning them to a shared time grid can introduce apparent observations that distort the geometry of a trajectory.
 
-![Diagram comparing distortion-aware restoration with alignment to a shared time grid](visualization/figures/intro_manifold_distortion_restoration.png)
+![Diagram comparing distortion-aware restoration with alignment to a shared time grid](assets/intro_manifold_distortion_restoration.png)
 
 *Figure 1. The paper illustrates how temporal representation construction (TRC) can distort a trajectory and how ManiDF uses the irregular observations to guide restoration.*
 
-![Phase-space trajectories and density contours for ground truth, APN, and ManiDF on two datasets](visualization/figures/intro_phase_space_mimic_ushcn.jpg)
+![Phase-space trajectories and density contours for ground truth, APN, and ManiDF on two datasets](assets/intro_phase_space_mimic_ushcn.jpg)
 
 *Figure 2. Phase-space reconstructions (top) and density contours (bottom) for ground truth, APN, and ManiDF on MIMIC-III (left) and USHCN (right).*
 
@@ -20,7 +20,7 @@ In irregular multivariate time series, variables are observed at different times
 
 ManiDF constructs a **Manifold Distortion Field** from the irregular observations. **Step-level distortion** guides the embedding at each time step. **Variable-level distortion** weights observations when aggregating each variable's history for forecasting. [Model implementation](model/ManiDF.py)
 
-![ManiDF architecture showing step-level distortion in the encoder and variable-level distortion in aggregation](visualization/figures/ManiDF_architecture.png)
+![ManiDF architecture showing step-level distortion in the encoder and variable-level distortion in aggregation](assets/ManiDF_architecture.png)
 
 ## Run a first experiment
 
@@ -57,7 +57,7 @@ The training script uses seeds 1–5, a batch size of 32, up to 200 epochs, and 
 
 Each run selects the epoch with the lowest validation MSE. For test MSE and MAE, the evaluator averages errors over observed targets for each variable, then averages over variables with test observations. The log contains the test scores. Each prediction archive contains `predictions`, `ground_truth`, `masks`, and `tp_to_predict`. Use the masks to identify observed targets. The paper reports the mean and standard deviation across the five runs.
 
-The dataset splits and loaders are in [lib/parse_datasets.py](lib/parse_datasets.py). The loss and evaluation metrics are in [lib/evaluation.py](lib/evaluation.py). For sensitivity plots and phase-space reconstructions, see the [visualization guide](visualization/README.md).
+The dataset splits and loaders are in [lib/parse_datasets.py](lib/parse_datasets.py). The loss and evaluation metrics are in [lib/evaluation.py](lib/evaluation.py).
 
 ## Citation
 
