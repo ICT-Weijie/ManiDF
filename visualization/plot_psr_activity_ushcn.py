@@ -14,13 +14,13 @@ DATASETS = {
     "Activity": {
         "baseline": "../predictions/activity_baseline_def_300.0patch_300.0stride_1layer_0.001lr_predictions.npz",
         "apn": "../predictions/activity_APN_def_300.0patch_300.0stride_2layer_0.01lr_predictions.npz",
-        "ours": "../predictions/activity_ManiDF_def_300.0patch_300.0stride_1layer_0.001lr_predictions.npz",
+        "manidf": "../predictions/seed_1/activity_ManiDF_def_300.0patch_300.0stride_1layer_0.005lr_predictions.npz",
         "var_idx": 1,
     },
     "USHCN": {
         "baseline": "../predictions/ushcn_baseline_def_24.0patch_24.0stride_1layer_0.001lr_predictions.npz",
         "apn": "../predictions/ushcn_APN_def_24.0patch_24.0stride_2layer_0.01lr_predictions.npz",
-        "ours": "../predictions/ushcn_ManiDF_def_24.0patch_24.0stride_1layer_0.0001lr_predictions.npz",
+        "manidf": "../predictions/seed_1/ushcn_ManiDF_def_24.0patch_24.0stride_1layer_0.001lr_predictions.npz",
         "var_idx": 4,
     },
 }
@@ -32,7 +32,7 @@ LIMIT = 2.0
 
 PLOT_COLOR_GT = "#1838AB"
 PLOT_COLOR_APN = "#008B8B"
-PLOT_COLOR_OURS = "#E74C3C"
+PLOT_COLOR_MANIDF = "#E74C3C"
 ALPHA = 0.7
 
 # ============ 函数 ============
@@ -120,7 +120,7 @@ def plot_dataset(dataset_name, config):
     
     # 加载原始数据（含异常值）
     pred_apn_raw, gt_raw = load_npz_raw(config["apn"], config["var_idx"])
-    pred_ours_raw, _ = load_npz_raw(config["ours"], config["var_idx"])
+    pred_manidf_raw, _ = load_npz_raw(config["manidf"], config["var_idx"])
     
     # 使用GT fit scaler，统一标准化
     scaler = StandardScaler()
@@ -128,13 +128,13 @@ def plot_dataset(dataset_name, config):
     
     gt = standardize_with_clip(gt_raw, scaler, LIMIT)
     apn = standardize_with_clip(pred_apn_raw, scaler, LIMIT)
-    ours = standardize_with_clip(pred_ours_raw, scaler, LIMIT)
+    manidf = standardize_with_clip(pred_manidf_raw, scaler, LIMIT)
     
     print(f"  GT: {len(gt)} 点")
     print(f"  APN: {len(apn)} 点")
-    print(f"  ManiDF: {len(ours)} 点")
+    print(f"  ManiDF: {len(manidf)} 点")
     
-    max_tau = min(len(gt), len(apn), len(ours)) // 3
+    max_tau = min(len(gt), len(apn), len(manidf)) // 3
     effective_tau = min(TAU, max_tau)
     print(f"  tau={effective_tau}")
     
@@ -151,7 +151,7 @@ def plot_dataset(dataset_name, config):
     
     # 图3: ManiDF
     ax3 = fig.add_subplot(1, 3, 3, projection='3d')
-    plot_psr(ours, effective_tau, ax3, PLOT_COLOR_OURS)
+    plot_psr(manidf, effective_tau, ax3, PLOT_COLOR_MANIDF)
     
     plt.tight_layout()
     
