@@ -2,8 +2,7 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: bash scripts/run_ManiDF.sh [all|physionet|ushcn|mimic|activity] [MODEL]"
-    echo "Models: ManiDF, ManiDF_wo_Step, ManiDF_wo_Var, ManiDF_wo_Step_wo_Var"
+    echo "Usage: bash scripts/run_ManiDF.sh [all|physionet|ushcn|mimic|activity] [ManiDF]"
     echo 'Overrides: SEEDS="1 2 3 4 5" EPOCHS=200 PATIENCE=20 GPU=0'
     echo 'DATA_ROOT sets the directory containing the four dataset folders (default: ../data).'
 }
@@ -22,11 +21,10 @@ case ${1:-all} in
     physionet|ushcn|mimic|activity) datasets=("$1") ;;
     *) usage >&2; exit 2 ;;
 esac
-model=${2:-ManiDF}
-case $model in
-    ManiDF|ManiDF_wo_Step|ManiDF_wo_Var|ManiDF_wo_Step_wo_Var) ;;
-    *) usage >&2; exit 2 ;;
-esac
+if [[ ${2:-ManiDF} != ManiDF ]]; then
+    usage >&2
+    exit 2
+fi
 
 seed_list=${SEEDS:-1 2 3 4 5}
 if ! [[ $seed_list =~ ^[[:blank:]]*[0-9]+([[:blank:]]+[0-9]+)*[[:blank:]]*$ ]]; then
@@ -60,7 +58,7 @@ for dataset in "${datasets[@]}"; do
 
     for seed in "${seeds[@]}"; do
         python run.py \
-            --dataset "$dataset" --model "$model" --seed "$seed" --gpu "${GPU:-0}" \
+            --dataset "$dataset" --model ManiDF --seed "$seed" --gpu "${GPU:-0}" \
             --data-root "${DATA_ROOT:-../data}" \
             --epoch "$epochs" --patience "$patience" --history "$history" \
             --patch_size "$patch_size" --stride "$patch_size" --hid_dim "$hid_dim" \
