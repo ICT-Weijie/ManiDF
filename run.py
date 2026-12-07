@@ -1,18 +1,13 @@
 import os
 import sys
-sys.path.append("..")
 
 import time
 import datetime
 import argparse
 import numpy as np
-import pandas as pd
-import random
 from random import SystemRandom
-from sklearn import model_selection
 
 import torch
-import torch.nn as nn
 import torch.optim as optim
 
 import lib.utils as utils
@@ -43,10 +38,11 @@ parser.add_argument('--w_decay', type=float, default=0.0, help="weight decay.")
 parser.add_argument('-b', '--batch_size', type=int, default=32)
 parser.add_argument('--dropout', type=float, default=0.1, help="dropout rate")
 
-parser.add_argument('--save', type=str, default='experiments/', help="Path for save checkpoints")
-parser.add_argument('--load', type=str, default=None, help="ID of the experiment to load for evaluation. If None, run a new experiment.")
+parser.add_argument('--save', type=str, default='experiments/', help=argparse.SUPPRESS)
+parser.add_argument('--load', type=str, default=None, help="Optional experiment ID to include in training logs.")
 parser.add_argument('--seed', type=int, default=1, help="Random seed")
-parser.add_argument('--dataset', type=str, default='physionet', help="Dataset to load. Available: physionet, mimic, ushcn, activity")
+parser.add_argument('--dataset', choices=['physionet', 'mimic', 'ushcn', 'activity'], default='physionet', help="Dataset to load")
+parser.add_argument('--data-root', default='../data', help="Directory containing the dataset subdirectories (default: ../data)")
 
 # value 0 means using original time granularity, Value 1 means quantization by 1 hour,
 # value 0.1 means quantization by 0.1 hour = 6 min, value 0.016 means quantization by 0.016 hour = 1 min
@@ -62,7 +58,6 @@ args = parser.parse_args()
 args.npatch = int(np.ceil((args.history - args.patch_size) / args.stride)) + 1
 
 os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
-file_name = os.path.basename(__file__)[:-3]
 args.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 args.PID = os.getpid()
 print("PID, device:", args.PID, args.device)
@@ -75,14 +70,8 @@ if __name__ == '__main__':
 	experimentID = args.load
 	if experimentID is None:
 		experimentID = int(SystemRandom().random()*100000)
-	ckpt_path = os.path.join(args.save, "experiment_" + str(experimentID) + '.ckpt')
 
-	input_command = sys.argv
-	ind = [i for i in range(len(input_command)) if input_command[i] == "--load"]
-	if len(ind) == 1:
-		ind = ind[0]
-		input_command = input_command[:ind] + input_command[(ind+2):]
-	input_command = " ".join(input_command)
+	input_command = " ".join(sys.argv)
 
 	##################################################################
 	if args.model in ['ManiDF', 'ManiDF_wo_Step', 'ManiDF_wo_Var', 'ManiDF_wo_Step_wo_Var']:
@@ -118,15 +107,15 @@ if __name__ == '__main__':
 
 	##################################################################
 
-	if(args.n < 12000):
+	if args.n < 12000:
 		args.state = "debug"
-		log_path = "logs/{}_{}_{}.log".format(args.dataset, args.model, args.state)
-	else:
-		log_path = "logs/{}_{}_{}_{}patch_{}stride_{}layer_{}lr.log". \
-			format(args.dataset, args.model, args.state, args.patch_size, args.stride, args.nlayer, args.lr)
-
-	if not os.path.exists("logs/"):
-		utils.makedirs("logs/")
+	run_name = (f"{args.dataset}_{args.model}_{args.state}_{args.patch_size}patch_"
+	            f"{args.stride}stride_{args.nlayer}layer_{args.lr}lr")
+	seed_dir = f"seed_{args.seed}"
+	log_dir = os.path.join("logs", seed_dir)
+	os.makedirs(log_dir, exist_ok=True)
+	log_name = f"{args.dataset}_{args.model}_{args.state}" if args.n < 12000 else run_name
+	log_path = os.path.join(log_dir, log_name + ".log")
 	logger = utils.get_logger(logpath=log_path, filepath=os.path.abspath(__file__), mode=args.logmode)
 	logger.info(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 	logger.info(input_command)
@@ -137,6 +126,7 @@ if __name__ == '__main__':
 	num_batches = data_obj["n_train_batches"]
 	print("n_train_batches:", num_batches)
 
+	best_iter = -1
 	best_val_mse = np.inf
 	test_res = None
 	best_model_state = None
@@ -185,32 +175,17 @@ if __name__ == '__main__':
 			 		 test_res["rmse"], test_res["mae"], test_res["mape"]*100))
 			logger.info("Time spent: {:.2f}s".format(time.time()-st))
 
-		if(itr - best_iter >= args.patience):
+		if itr - best_iter >= args.patience:
 			print("Exp has been early stopped!")
-			if best_model_state is not None:
-				model.load_state_dict({k: v.to(args.device) for k, v in best_model_state.items()})
-				logger.info(f"Loaded best model from epoch {best_iter}")
-			if not os.path.exists("predictions/"):
-				utils.makedirs("predictions/")
-			pred_save_path = "predictions/{}_{}_{}_{}patch_{}stride_{}layer_{}lr_predictions.npz". \
-				format(args.dataset, args.model, args.state, args.patch_size, args.stride, args.nlayer, args.lr)
-			logger.info(f"Saving predictions to {pred_save_path}")
-			test_res_final = evaluation_and_save_predictions(model, data_obj["test_dataloader"],
-				data_obj["n_test_batches"], pred_save_path)
-			logger.info("Final Test - Loss, MSE, RMSE, MAE, MAPE: {:.5f}, {:.5f}, {:.5f}, {:.5f}, {:.2f}%" \
-				.format(test_res_final["loss"], test_res_final["mse"], test_res_final["rmse"],
-				test_res_final["mae"], test_res_final["mape"]*100))
-			sys.exit(0)
+			break
+	else:
+		print("Training completed!")
 
-	# If training completes without early stopping
-	print("Training completed!")
-	if best_model_state is not None:
-		model.load_state_dict({k: v.to(args.device) for k, v in best_model_state.items()})
-		logger.info(f"Loaded best model from epoch {best_iter}")
-	if not os.path.exists("predictions/"):
-		utils.makedirs("predictions/")
-	pred_save_path = "predictions/{}_{}_{}_{}patch_{}stride_{}layer_{}lr_predictions.npz". \
-		format(args.dataset, args.model, args.state, args.patch_size, args.stride, args.nlayer, args.lr)
+	if best_model_state is None:
+		raise RuntimeError("No validation epoch produced a finite MSE. Check the data and forecast window.")
+	model.load_state_dict(best_model_state)
+	logger.info(f"Loaded best model from epoch {best_iter}")
+	pred_save_path = os.path.join("predictions", seed_dir, run_name + "_predictions.npz")
 	logger.info(f"Saving predictions to {pred_save_path}")
 	test_res_final = evaluation_and_save_predictions(model, data_obj["test_dataloader"],
 		data_obj["n_test_batches"], pred_save_path)

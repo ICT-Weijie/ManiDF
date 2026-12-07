@@ -1,138 +1,64 @@
 # ManiDF: A Manifold Distortion Field for Irregular Multivariate Time Series Forecasting
 
-## Overview
+**AAAI 2027** · Weijie Zhu, Bin Xu, Zezhi Shao, Chengqing Yu, Yongjun Xu, and Fei Wang
 
-ManiDF is a deep learning model for forecasting **irregular multivariate time series (IMTS)**. It addresses the challenge of distortion caused by missing values and irregular sampling intervals through a distortion-aware architecture.
+ManiDF forecasts irregularly observed multivariate time series. It estimates how much information is missing at each time step and how irregularly each variable is sampled. The first estimate enters the observation embedding. The second weights observations when the model aggregates each variable's history.
 
-## Architecture
+![ManiDF architecture showing step-level distortion in the encoder and variable-level distortion in aggregation](visualization/figures/ManiDF_architecture.png)
 
-![architecture](visualization/figures/ManiDF_architecture.png)
+## Run a first experiment
 
-ManiDF consists of four key stages:
-
-1. **Distortion-aware Embedding**: Computes point-level distortion (missing rate + time delta) and fuses it with time/value embeddings to make the model aware of data quality at each time step.
-
-2. **Spatio-Temporal Encoder**: A multi-layer backbone that alternates between:
-   - Feature refinement (intra-variable)
-   - Transformer (temporal modeling via self-attention)
-   - GNN with dynamic adjacency (inter-variable spatial modeling)
-
-3. **Distortion-weighted Aggregation**: Computes series-level weight distortion (interval irregularity + local density fluctuation) to perform quality-aware weighted aggregation from sequence to variable representations.
-
-4. **Variable Relationship Modeling + Decoder**: A post-aggregation GCN captures cross-variable dependencies, followed by an MLP decoder for prediction.
-
-## Project Structure
-
-```
-ManiDF/
-├── model/
-│   ├── ManiDF.py                  # Full model
-│   ├── ManiDF_wo_Step.py          # Ablation: w/o Distortion Embedding
-│   ├── ManiDF_wo_Var.py           # Ablation: w/o Distortion-weighted Aggregation
-│   ├── ManiDF_wo_Step_wo_Var.py   # Ablation: w/o Both
-│   └── embed.py                   # Embedding components
-├── lib/
-│   ├── evaluation.py              # Loss computation and evaluation metrics
-│   ├── parse_datasets.py          # Dataset loading and preprocessing
-│   ├── utils.py                   # Utility functions
-│   ├── physionet.py / mimic.py / ushcn.py / person_activity.py
-├── visualization/
-│   ├── plot_dual_axis.py          # Density window sensitivity analysis
-│   ├── plot_hidden_dim.py         # Hidden dimension sensitivity analysis
-│   ├── plot_hidden_dim_lollipop.py
-│   ├── plot_hidden_dim_radar.py
-│   ├── plot_psr_*.py              # Phase Space Reconstruction visualizations
-│   └── figures/                   # Generated figure images
-├── scripts/
-│   ├── run_ManiDF.sh              # Run full model on all datasets
-│   └── run_ablation.sh            # Run ablation experiments
-├── data/                          # Datasets (physionet, mimic, ushcn, activity)
-├── predictions/                   # Saved prediction results (.npz)
-├── run.py                         # Training entry point
-└── requirements.txt
-```
-
-## Requirements
+From the repository root, create a Python 3.10 environment and install the training dependencies. The requirements specify PyTorch 2.0.0 and torchvision 0.15.1.
 
 ```bash
-pip install -r requirements.txt
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+SEEDS=1 EPOCHS=1 bash scripts/run_ManiDF.sh physionet
 ```
 
-- Python >= 3.8
-- PyTorch >= 2.0.0
-- NumPy, Pandas, SciPy, scikit-learn
+The first run downloads and processes PhysioNet if its cache is missing. Training uses CUDA when available and falls back to CPU. A completed run writes its log and test predictions under `logs/seed_1/` and `predictions/seed_1/`.
 
-## Datasets
+## Prepare the data
 
-We evaluate on four real-world irregular time series datasets:
+By default the launchers read `../data` relative to the repository root. Set `DATA_ROOT` to use another location, for example `DATA_ROOT="$PWD/data" bash scripts/run_ManiDF.sh activity`. For a direct `python run.py` invocation, pass `--data-root /path/to/data`. Each dataset has its own directory inside that root.
 
-| Dataset | Variables | Domain |
-|---------|-----------|--------|
-| PhysioNet | 41 | ICU clinical |
-| MIMIC-III | 96 | ICU clinical |
-| USHCN | 5 | Climate |
-| Activity | 12 | Human activity |
+| Dataset | Variables | Forecast task | Data setup |
+| --- | ---: | --- | --- |
+| PhysioNet 2012 | 41 | Observe the first 24 hours and predict observations up to hour 48 | The loader downloads sets A, B and C into `physionet/`. [PhysioNet Challenge 2012](https://physionet.org/content/challenge-2012/1.0.0/) |
+| MIMIC-III | 96 | Observe the first 24 hours and predict observations up to hour 48 | Obtain access to the prepared dataset and place `full_dataset.csv` in `mimic/raw/`. [MIMIC-III benchmark on PhysioNet](https://physionet.org/content/mimic-iii-ext-tpatchgnn/1.0.0/) |
+| USHCN | 5 | Observe 24 months and predict the next month | Place `small_chunked_sporadic.csv` in `ushcn/raw/`, or use the prepared `ushcn/processed/ushcn.pt`. [USHCN benchmark files](https://github.com/usail-hkust/t-PatchGNN/tree/main/data/ushcn) |
+| Human Activity | 12 | Observe 3 seconds and predict the next second | The loader downloads the localization records into `activity/`. [UCI dataset](https://doi.org/10.24432/C57G8X) |
 
-Data is stored in `data/`. PhysioNet and Activity can be auto-downloaded; MIMIC and USHCN require manual setup.
-
-## Training
-
-### Run full model:
+## Train and evaluate
 
 ```bash
-cd ManiDF
-bash scripts/run_ManiDF.sh
+bash scripts/run_ManiDF.sh physionet                # Full model, one dataset
+bash scripts/run_ManiDF.sh                          # Full model, all four datasets
+bash scripts/run_ablation.sh activity               # Three ablations, one dataset
+SEEDS=1 bash scripts/run_ManiDF.sh mimic ManiDF_wo_Var
 ```
 
-### Run a single experiment:
+The launchers use seeds 1–5, a batch size of 32, up to 200 epochs, and early stopping after 20 epochs without a lower validation MSE. The learning rate is 0.001 for PhysioNet and USHCN and 0.005 for MIMIC-III and Activity. The hidden dimension is 64 except on Activity, where it is 32. Override the run settings with `SEEDS`, `EPOCHS`, `PATIENCE`, or `GPU`. For example, `GPU=1 SEEDS="2 3" bash scripts/run_ManiDF.sh ushcn` runs two seeds on GPU 1.
 
-```bash
-python run.py \
-    --dataset physionet --history 24 \
-    --patience 10 --batch_size 32 --lr 1e-3 \
-    --patch_size 8 --stride 8 --nhead 1 --tf_layer 1 --nlayer 1 \
-    --te_dim 10 --node_dim 10 --hid_dim 64 \
-    --outlayer Linear --seed 1 --gpu 0 \
-    --model ManiDF
+Each run selects the epoch with the lowest validation MSE. For test MSE and MAE, the evaluator averages errors over observed targets for each variable, then averages over variables with test observations. The log contains the test scores. Each prediction archive contains `predictions`, `ground_truth`, `masks`, and `tp_to_predict`. Use the masks to identify observed targets. The paper reports the mean and standard deviation across the five runs.
+
+| Model | Step-level distortion in embeddings | Variable-level distortion in aggregation |
+| --- | :---: | :---: |
+| [ManiDF](model/ManiDF.py) | Yes | Yes |
+| [ManiDF_wo_Step](model/ManiDF_wo_Step.py) | No | Yes |
+| [ManiDF_wo_Var](model/ManiDF_wo_Var.py) | Yes | No |
+| [ManiDF_wo_Step_wo_Var](model/ManiDF_wo_Step_wo_Var.py) | No | No |
+
+The dataset splits and loaders are in [lib/parse_datasets.py](lib/parse_datasets.py). The loss and evaluation metrics are in [lib/evaluation.py](lib/evaluation.py). For sensitivity plots and phase-space reconstructions, see the [visualization guide](visualization/README.md).
+
+## Citation
+
+```bibtex
+@inproceedings{zhu2027manidf,
+  title     = {{ManiDF}: A Manifold Distortion Field for Irregular Multivariate Time Series Forecasting},
+  author    = {Zhu, Weijie and Xu, Bin and Shao, Zezhi and Yu, Chengqing and Xu, Yongjun and Wang, Fei},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2027}
+}
 ```
-
-### Ablation study:
-
-```bash
-bash scripts/run_ablation.sh
-```
-
-Available models: `ManiDF`, `ManiDF_wo_Step`, `ManiDF_wo_Var`, `ManiDF_wo_Step_wo_Var`
-
-## Ablation Study
-
-| Model | Stage 1 (Distortion Embedding) | Stage 3 (Distortion-weighted Aggregation) |
-|-------|:---:|:---:|
-| ManiDF (Full) | ✓ | ✓ |
-| ManiDF_wo_Step | ✗ | ✓ |
-| ManiDF_wo_Var | ✓ | ✗ |
-| ManiDF_wo_Step_wo_Var | ✗ | ✗ |
-
-## Visualization
-
-Visualization scripts are in `visualization/`. To generate plots:
-
-```bash
-cd visualization
-python plot_dual_axis.py           # Density window sensitivity
-python plot_hidden_dim.py          # Hidden dimension sensitivity
-python plot_psr_multi_dataset.py   # Phase Space Reconstruction comparison
-```
-
-Generated figures are saved in `visualization/figures/`.
-
-## Key Hyperparameters
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `--hid_dim` | Hidden dimension | 64 |
-| `--nlayer` | Number of encoder layers | 1 |
-| `--nhead` | Number of attention heads | 1 |
-| `--node_dim` | Node vector dimension for GNN | 10 |
-| `--lr` | Learning rate | 1e-3 |
-| `--patience` | Early stopping patience | 10 |

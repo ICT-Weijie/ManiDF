@@ -6,3 +6,5 @@ experiments/
 *.ckpt
 data/
 predictions/
+.venv/
+.DS_Store
