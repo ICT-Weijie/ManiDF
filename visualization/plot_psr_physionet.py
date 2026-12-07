@@ -1,5 +1,5 @@
 """
-Physionet数据集的相空间重构(PSR) 3D可视化
+PhysioNet数据集的相空间重构(PSR) 3D可视化
 只绘制3个图：GT + APN + ManiDF
 无标签版本
 """
@@ -12,7 +12,7 @@ from scipy.stats import gaussian_kde
 # ============ 配置 ============
 PHYSIONET_CONFIG = {
     "apn": "../predictions/physionet_APN_def_8.0patch_8.0stride_2layer_0.01lr_predictions.npz",
-    "ours": "../predictions/physionet_ManiDF_def_8.0patch_8.0stride_1layer_0.001lr_predictions.npz",
+    "manidf": "../predictions/seed_1/physionet_ManiDF_def_8.0patch_8.0stride_1layer_0.001lr_predictions.npz",
     "var_idx": 4,
 }
 
@@ -23,7 +23,7 @@ LIMIT = 2.0
 
 PLOT_COLOR_GT = "#1838AB"
 PLOT_COLOR_APN = "#008B8B"
-PLOT_COLOR_OURS = "#E74C3C"
+PLOT_COLOR_MANIDF = "#E74C3C"
 ALPHA = 0.7
 
 # ============ 函数 ============
@@ -105,11 +105,11 @@ def plot_psr(x, tau, ax, color):
 
 # ============ 执行绘图 ============
 try:
-    print("Loading Physionet data...")
+    print("Loading PhysioNet data...")
     
     # 加载原始数据
     pred_apn_raw, gt_raw = load_npz_raw(PHYSIONET_CONFIG["apn"], PHYSIONET_CONFIG["var_idx"])
-    pred_ours_raw, _ = load_npz_raw(PHYSIONET_CONFIG["ours"], PHYSIONET_CONFIG["var_idx"])
+    pred_manidf_raw, _ = load_npz_raw(PHYSIONET_CONFIG["manidf"], PHYSIONET_CONFIG["var_idx"])
     
     # 使用GT fit scaler，统一标准化
     scaler = StandardScaler()
@@ -117,13 +117,13 @@ try:
     
     gt = standardize_with_clip(gt_raw, scaler, LIMIT)
     apn = standardize_with_clip(pred_apn_raw, scaler, LIMIT)
-    ours = standardize_with_clip(pred_ours_raw, scaler, LIMIT)
+    manidf = standardize_with_clip(pred_manidf_raw, scaler, LIMIT)
     
     print(f"  GT: {len(gt)} 点")
     print(f"  APN: {len(apn)} 点")
-    print(f"  ManiDF: {len(ours)} 点")
+    print(f"  ManiDF: {len(manidf)} 点")
     
-    max_tau = min(len(gt), len(apn), len(ours)) // 3
+    max_tau = min(len(gt), len(apn), len(manidf)) // 3
     effective_tau = min(TAU, max_tau)
     print(f"  tau={effective_tau}")
     
@@ -140,7 +140,7 @@ try:
     
     # 图3: ManiDF
     ax3 = fig.add_subplot(1, 3, 3, projection='3d')
-    plot_psr(ours, effective_tau, ax3, PLOT_COLOR_OURS)
+    plot_psr(manidf, effective_tau, ax3, PLOT_COLOR_MANIDF)
     
     plt.tight_layout()
     
