@@ -152,7 +152,6 @@ def compute_masked_likelihood(mu, data, mask, likelihood_func):
 
 
 def masked_gaussian_log_density(mu, data, obsrv_std, mask = None):
-	# these cases are for plotting through plot_estim_density
 	if (len(mu.size()) == 3):
 		# add additional dimension for gp samples
 		mu = mu.unsqueeze(0)
@@ -195,11 +194,7 @@ def mse(mu, data, indices = None):
 
 
 def compute_mse(mu, data, mask = None):
-	"""
-	these cases are for plotting through plot_estim_density
-	mu = pred
-	data = groud_truth
-	"""
+	"""Compute the mean squared error between predictions and observations."""
 	if (len(mu.size()) == 3):
 		# add additional dimension for gp samples
 		mu = mu.unsqueeze(0)
