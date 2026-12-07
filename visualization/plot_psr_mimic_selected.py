@@ -13,7 +13,7 @@ from scipy.stats import gaussian_kde
 MIMIC_CONFIG = {
     "baseline": "../predictions/mimic_baseline_def_8.0patch_8.0stride_1layer_0.005lr_predictions.npz",
     "apn": "../predictions/mimic_APN_def_8.0patch_8.0stride_2layer_0.01lr_predictions.npz",
-    "ours": "../predictions/mimic_ManiDF_def_8.0patch_8.0stride_1layer_0.005lr_predictions.npz",
+    "manidf": "../predictions/seed_1/mimic_ManiDF_def_8.0patch_8.0stride_1layer_0.005lr_predictions.npz",
     "var_idx": 42,
 }
 
@@ -24,7 +24,7 @@ LIMIT = 2.0
 
 PLOT_COLOR_GT = "#1838AB"
 PLOT_COLOR_APN = "#008B8B"
-PLOT_COLOR_OURS = "#E74C3C"
+PLOT_COLOR_MANIDF = "#E74C3C"
 ALPHA = 0.7
 
 # ============ 函数 ============
@@ -119,7 +119,7 @@ try:
     
     # 加载原始数据
     pred_apn_raw, gt_raw = load_npz_raw(MIMIC_CONFIG["apn"], MIMIC_CONFIG["var_idx"])
-    pred_ours_raw, _ = load_npz_raw(MIMIC_CONFIG["ours"], MIMIC_CONFIG["var_idx"])
+    pred_manidf_raw, _ = load_npz_raw(MIMIC_CONFIG["manidf"], MIMIC_CONFIG["var_idx"])
     
     # GT和APN：不去异常值
     scaler_with_outliers = StandardScaler()
@@ -128,16 +128,16 @@ try:
     apn_with_outliers = standardize_with_clip(pred_apn_raw, scaler_with_outliers, LIMIT)
     
     # ManiDF：去异常值
-    pred_ours_clean = remove_outliers_iqr(pred_ours_raw)
+    pred_manidf_clean = remove_outliers_iqr(pred_manidf_raw)
     scaler_no_outliers = StandardScaler()
-    scaler_no_outliers.fit(pred_ours_clean.reshape(-1, 1))
-    ours_no_outliers = standardize_with_clip(pred_ours_clean, scaler_no_outliers, LIMIT)
+    scaler_no_outliers.fit(pred_manidf_clean.reshape(-1, 1))
+    manidf_no_outliers = standardize_with_clip(pred_manidf_clean, scaler_no_outliers, LIMIT)
     
     print(f"  GT (含异常值): {len(gt_with_outliers)} 点")
     print(f"  APN (含异常值): {len(apn_with_outliers)} 点")
-    print(f"  ManiDF (去异常值): {len(ours_no_outliers)} 点")
+    print(f"  ManiDF (去异常值): {len(manidf_no_outliers)} 点")
     
-    max_tau = min(len(gt_with_outliers), len(apn_with_outliers), len(ours_no_outliers)) // 3
+    max_tau = min(len(gt_with_outliers), len(apn_with_outliers), len(manidf_no_outliers)) // 3
     effective_tau = min(TAU, max_tau)
     print(f"  tau={effective_tau}")
     
@@ -154,7 +154,7 @@ try:
     
     # 图3: ManiDF (去异常值)
     ax3 = fig.add_subplot(1, 3, 3, projection='3d')
-    plot_psr(ours_no_outliers, effective_tau, ax3, PLOT_COLOR_OURS)
+    plot_psr(manidf_no_outliers, effective_tau, ax3, PLOT_COLOR_MANIDF)
     
     plt.tight_layout()
     
