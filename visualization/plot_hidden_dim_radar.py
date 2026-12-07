@@ -1,6 +1,11 @@
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import numpy as np
 from math import pi
+
+FIGURES_DIR = Path(__file__).resolve().parent / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 
 # 隐藏层维度数据
 hidden_dims = ['16', '32', '64', '128', '256']
@@ -81,7 +86,7 @@ def draw_radar(metric, filename):
     ax.grid(True, linestyle='--', alpha=0.6)
     
     plt.tight_layout()
-    plt.savefig(f'Test_VLM/t-PatchGNN/{filename}', dpi=150, bbox_inches='tight')
+    plt.savefig(FIGURES_DIR / filename, dpi=150, bbox_inches='tight')
     plt.close()
     print(f'{metric} 雷达图已保存')
 

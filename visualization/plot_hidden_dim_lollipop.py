@@ -1,6 +1,11 @@
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import FuncFormatter
+
+FIGURES_DIR = Path(__file__).resolve().parent / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 
 # 隐藏层维度数据
 hidden_dims = [16, 32, 64, 128, 256]
@@ -102,7 +107,7 @@ for dataset_name, data in datasets.items():
     plt.tight_layout()
     
     # 保存图片
-    plt.savefig(f'Test_VLM/t-PatchGNN/{dataset_name}_hidden_dim_lollipop.png', dpi=150, bbox_inches='tight')
+    plt.savefig(FIGURES_DIR / f'{dataset_name}_hidden_dim_lollipop.png', dpi=150, bbox_inches='tight')
     plt.close()
     
     print(f'{dataset_name} 棒棒糖图已保存')

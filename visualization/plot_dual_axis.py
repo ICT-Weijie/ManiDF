@@ -1,6 +1,11 @@
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import FuncFormatter
+
+FIGURES_DIR = Path(__file__).resolve().parent / "figures"
+FIGURES_DIR.mkdir(exist_ok=True)
 
 # 数据
 windows = [5, 10, 20, 30, 40, 50]
@@ -102,7 +107,7 @@ for dataset_name, data in datasets.items():
     plt.tight_layout()
     
     # 保存图片
-    plt.savefig(f'Test_VLM/t-PatchGNN/{dataset_name}_dual_axis.png', dpi=150, bbox_inches='tight')
+    plt.savefig(FIGURES_DIR / f'{dataset_name}_dual_axis.png', dpi=150, bbox_inches='tight')
     plt.close()
     
     print(f'{dataset_name} 图已保存')

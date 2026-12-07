@@ -1,48 +1,68 @@
-# 可视化脚本说明
+# ManiDF visualizations
 
-本目录包含论文中所有图表的绘制脚本。
+Install Matplotlib in the Python environment used for ManiDF. The scripts also use NumPy, scikit-learn and SciPy from the project requirements. Start in the repository root for the commands below.
 
-## 超参数敏感性分析
+```bash
+python -m pip install matplotlib
+```
 
-| 脚本 | 说明 | 输出 |
-|------|------|------|
-| `plot_dual_axis.py` | 密度窗口大小敏感性分析（MSE & MAE 双轴图） | `figures/*_dual_axis.png` |
-| `plot_hidden_dim.py` | 隐藏维度敏感性分析（折线图） | `figures/*_hidden_dim.png` |
-| `plot_hidden_dim_lollipop.py` | 隐藏维度敏感性分析（棒棒糖图） | `figures/*_hidden_dim_lollipop.png` |
-| `plot_hidden_dim_radar.py` | 隐藏维度敏感性分析（雷达图） | `figures/hidden_dim_radar_*.png` |
+## Plot a saved forecast
 
-## 相空间重构 (PSR) 可视化
+`run.py` saves test predictions under `predictions/seed_<n>/`. Pass one `.npz` file to compare the ground truth and the prediction for the same variable. For example, after running the full model on PhysioNet with seed 1:
 
-| 脚本 | 说明 | 输出 |
-|------|------|------|
-| `plot_psr_multi_dataset.py` | 多数据集 PSR 对比图（GT vs Baseline vs APN vs Ours） | `figures/psr_4row_comparison*.png` |
-| `plot_psr_activity_ushcn.py` | Activity 和 USHCN 数据集的 PSR 可视化 | `figures/psr_activity_selected.png`、`figures/psr_ushcn_selected.png` |
-| `plot_psr_physionet.py` | PhysioNet 数据集的 PSR 可视化 | `figures/psr_physionet_selected.png` |
-| `plot_psr_mimic_selected.py` | MIMIC 数据集的 PSR 可视化 | `figures/psr_mimic_selected.png` |
-| `plot_psr_from_raw.py` | 基于原始 Activity 数据的 PSR（展示流形畸变效果） | `figures/psr_raw_*.png` |
-| `plot_psr_manifold.py` | 预测值与真实值的 PSR 叠加对比 | `figures/psr_overlay_*.png` |
-| `visual.py` | Lorenz 吸引子 PSR 概念示意图 | — |
+```bash
+python visualization/plot_psr_manifold.py \
+  predictions/seed_1/physionet_ManiDF_def_8.0patch_8.0stride_1layer_0.001lr_predictions.npz \
+  --var-idx 0
+```
 
-## 运行方式
+`--var-idx` is zero-based and defaults to 1. To plot one sample, add `--start-sample 7 --num-samples 1`. By default the script concatenates all samples in archive order. Within the selected range it keeps only points with `masks > 0`, fits the standardization on their ground truth, and applies it to both series. Three observed points give one 3D delay coordinate with the default lag of 1. Select four or more to see a trajectory. This plots consecutive **observed** values, including across sample boundaries when multiple samples are selected.
+
+To find a sample and variable with enough observations, replace the filename in this example with your prediction archive:
+
+```bash
+python - predictions/seed_1/physionet_ManiDF_def_8.0patch_8.0stride_1layer_0.001lr_predictions.npz <<'PY'
+import sys
+import numpy as np
+
+with np.load(sys.argv[1]) as archive:
+    counts = (archive['masks'] > 0).sum(axis=1)  # (samples, variables)
+sample, variable = np.unravel_index(counts.argmax(), counts.shape)
+print(f'{counts[sample, variable]} valid points: --start-sample {sample} --num-samples 1 --var-idx {variable}')
+PY
+```
+
+The side-by-side and overlay PNGs are saved next to the input archive. Their names start with the archive stem, variable index and sample range. `samples7-8` means sample 7 only.
+
+## Sensitivity figures
+
+The four scripts plot the experiment summaries already recorded in their source. They write to `visualization/figures/` and replace the corresponding PNGs there when rerun.
+
+| Command | Outputs in `visualization/figures/` |
+| --- | --- |
+| `python visualization/plot_dual_axis.py` | `*_dual_axis.png` for density-window size |
+| `python visualization/plot_hidden_dim.py` | `*_hidden_dim.png` for hidden dimension |
+| `python visualization/plot_hidden_dim_lollipop.py` | `*_hidden_dim_lollipop.png` |
+| `python visualization/plot_hidden_dim_radar.py` | `hidden_dim_radar_MSE.png` and `hidden_dim_radar_MAE.png` |
+
+## Paper comparison plots
+
+The comparison scripts read the paths in the configuration at the top of each file. Run them from `visualization/`. Set `ours` to the desired ManiDF prediction archive, for example `../predictions/seed_1/<filename>.npz`. Supply APN and, where listed, baseline forecasts separately. The compared archives must use matching test samples, variable order and masks. This repository trains ManiDF and its ablations.
+
+| Script | Required input | Outputs in the repository's `predictions/` directory |
+| --- | --- | --- |
+| `plot_psr_multi_dataset.py` | Baseline, APN and ManiDF archives for Activity, PhysioNet, USHCN and MIMIC | `psr_4row_comparison_with_outliers.png`, `psr_4row_comparison_no_outliers.png` |
+| `plot_psr_activity_ushcn.py` | APN and ManiDF archives for Activity and USHCN | `psr_activity_selected.png`, `psr_ushcn_selected.png` |
+| `plot_psr_physionet.py` | PhysioNet APN and ManiDF archives | `psr_physionet_selected.png` |
+| `plot_psr_mimic_selected.py` | MIMIC APN and ManiDF archives | `psr_mimic_selected.png` |
+| `plot_psr_from_raw.py` | Processed Activity tensor at `../data/activity/processed/data.pt`, relative to `visualization/`. Set `RAW_DATA_PATH` for another data root. | `psr_raw_subject0_var0.png` with the default indices |
+
+For example, after setting the paths in `plot_psr_physionet.py`:
 
 ```bash
 cd visualization
-
-# 超参数敏感性分析（数据已内置，可直接运行）
-python plot_dual_axis.py
-python plot_hidden_dim.py
-python plot_hidden_dim_lollipop.py
-python plot_hidden_dim_radar.py
-
-# PSR 对比图（需要 ../predictions/ 下的预测文件）
-python plot_psr_multi_dataset.py
-python plot_psr_activity_ushcn.py
+mkdir -p ../predictions
 python plot_psr_physionet.py
-python plot_psr_mimic_selected.py
 ```
 
-## 备注
-
-- 敏感性分析脚本（`plot_dual_axis.py`、`plot_hidden_dim*.py`）的实验数据已硬编码在脚本中，可以直接运行。
-- PSR 相关脚本需要 `../predictions/` 目录下的 `.npz` 预测文件，这些文件通过运行模型训练脚本（`run.py`）生成。
-- 所有生成的图片保存在 `figures/` 子目录下。
+`visual.py` displays a simulated Lorenz-attractor example without reading a prediction archive or saving a file.

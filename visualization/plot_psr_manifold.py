@@ -4,14 +4,13 @@
 
 由于单条序列点数较少，采用拼接多个样本的策略来获取足够的点做PSR
 """
+import argparse
+from pathlib import Path
+
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 from sklearn.preprocessing import StandardScaler
-
-# ============ 1) 核心配置 ============
-FILE_PATH = "../predictions/activity_MDF_Net_def_300.0patch_300.0stride_1layer_0.001lr_predictions.npz"
-VAR_IDX = 1                   # 选择第几个变量 (0-11)
-NUM_SAMPLES = None            # 拼接多少个样本 (设为None则使用全部)
 
 # ===== 调参区域 (调整这些参数让流形更明显) =====
 TAU = 1                      # 延迟步长 [推荐尝试: 30, 50, 100, 150]
@@ -25,49 +24,35 @@ PLOT_COLOR_PRED = "#E74C3C"   # 预测值红色
 ALPHA = 0.7                   # 透明度 [0.5-0.9]
 LINEWIDTH = 0.5               # 线宽 [0.3-1.5]
 
-def load_npz_concatenated(path, var_idx, num_samples=None):
-    """
-    从npz文件加载数据，将多个样本的同一变量拼接成长序列
-    """
-    data = np.load(path, allow_pickle=True)
-    predictions = data['predictions']   # (samples, L, N)
-    ground_truth = data['ground_truth'] # (samples, L, N)
-    masks = data['masks']               # (samples, L, N)
-    
-    total_samples = predictions.shape[0]
-    if num_samples is None:
-        num_samples = total_samples
-    num_samples = min(num_samples, total_samples)
-    
-    print(f"Data shape: predictions={predictions.shape}, ground_truth={ground_truth.shape}")
-    print(f"Concatenating {num_samples} samples for variable {var_idx}...")
-    
-    pred_list = []
-    gt_list = []
-    
-    for s in range(num_samples):
-        pred = predictions[s, :, var_idx]  # (L,)
-        gt = ground_truth[s, :, var_idx]   # (L,)
-        mask = masks[s, :, var_idx]        # (L,)
-        
-        # 只保留有效点 (mask > 0)
-        valid_idx = np.where(mask > 0)[0]
-        if len(valid_idx) > 0:
-            pred_list.append(pred[valid_idx])
-            gt_list.append(gt[valid_idx])
-    
-    # 拼接所有有效点
-    pred_concat = np.concatenate(pred_list)
-    gt_concat = np.concatenate(gt_list)
-    
-    print(f"Total concatenated points: {len(gt_concat)}")
-    
-    # 使用相同的scaler进行标准化，确保可比性
+def load_npz_concatenated(path, var_idx, start_sample, num_samples):
+    """Concatenate observed points of one variable in the archive's sample order."""
+    with np.load(path, allow_pickle=False) as archive:
+        predictions = archive['predictions']
+        ground_truth = archive['ground_truth']
+        masks = archive['masks']
+    if predictions.ndim != 3 or predictions.shape != ground_truth.shape or predictions.shape != masks.shape:
+        raise ValueError('predictions, ground_truth and masks must have the same (samples, length, variables) shape')
+    total_samples, _, variables = predictions.shape
+    if not 0 <= var_idx < variables:
+        raise ValueError(f'--var-idx must be between 0 and {variables - 1}')
+    if not 0 <= start_sample < total_samples:
+        raise ValueError(f'--start-sample must be between 0 and {total_samples - 1}')
+    if num_samples is not None and num_samples <= 0:
+        raise ValueError('--num-samples must be positive')
+    stop = total_samples if num_samples is None else min(start_sample + num_samples, total_samples)
+    rows = slice(start_sample, stop)
+    valid = masks[rows, :, var_idx] > 0
+    gt = ground_truth[rows, :, var_idx][valid]
+    pred = predictions[rows, :, var_idx][valid]
+    if len(gt) < 3:
+        raise ValueError(f'Variable {var_idx} has {len(gt)} observed points in samples [{start_sample}, {stop}); '
+                         'choose another variable or a longer sample range (at least three points are required)')
+    print(f'Samples [{start_sample}, {stop}), variable {var_idx}: {len(gt)} observed points')
     scaler = StandardScaler()
-    gt_std = scaler.fit_transform(gt_concat.reshape(-1, 1)).flatten()
-    pred_std = scaler.transform(pred_concat.reshape(-1, 1)).flatten()  # 用GT的scaler
-    
-    return pred_std, gt_std
+    gt_std = scaler.fit_transform(gt.reshape(-1, 1)).ravel()
+    pred_std = scaler.transform(pred.reshape(-1, 1)).ravel()
+    return pred_std, gt_std, stop
+
 
 def plot_pure_manifold(x, tau, ax, color):
     """
@@ -76,82 +61,91 @@ def plot_pure_manifold(x, tau, ax, color):
     # 确保tau不会太大
     if len(x) <= 2 * tau:
         tau = max(1, len(x) // 5)
-    
+
     # PSR 重构坐标
     X = x[:-2*tau]
     Y = x[tau:-tau]
     Z = x[2*tau:]
-    
+
     # 绘制流形轨迹
     ax.plot3D(X, Y, Z, color=color, linewidth=LINEWIDTH, alpha=ALPHA)
-    
+
     # 去除标题
     ax.set_title("")
-    
+
     # 坐标范围与视角控制 (使用全局配置)
     ax.set_xlim([-LIMIT, LIMIT])
     ax.set_ylim([-LIMIT, LIMIT])
     ax.set_zlim([-LIMIT, LIMIT])
     ax.view_init(elev=ELEV, azim=AZIM)
 
-# ============ 2) 执行绘图 ============
-try:
-    # 加载数据 (拼接全部样本)
-    pred_series, gt_series = load_npz_concatenated(FILE_PATH, VAR_IDX, NUM_SAMPLES)
-    
+def main():
+    parser = argparse.ArgumentParser(description='Plot ground truth and predictions in delay coordinates.')
+    parser.add_argument('predictions', type=Path, help='NPZ file written by run.py')
+    parser.add_argument('--var-idx', type=int, default=1, help='Zero-based variable index (default: 1)')
+    parser.add_argument('--start-sample', type=int, default=0, help='First sample index (default: 0)')
+    parser.add_argument('--num-samples', type=int, help='Number of consecutive samples (default: all remaining)')
+    args = parser.parse_args()
+    try:
+        pred_series, gt_series, stop = load_npz_concatenated(
+            args.predictions, args.var_idx, args.start_sample, args.num_samples
+        )
+    except (OSError, KeyError, ValueError) as exc:
+        parser.error(str(exc))
+    output_prefix = f'{args.predictions.stem}_var{args.var_idx}_samples{args.start_sample}-{stop}'
+
     # 使用指定的tau
     max_tau = len(gt_series) // 3
     effective_tau = min(TAU, max_tau)
     if effective_tau != TAU:
         print(f"Warning: TAU={TAU} too large, reduced to {effective_tau}")
     print(f"Using tau={effective_tau}, elev={ELEV}, azim={AZIM}, limit={LIMIT}")
-    
+
     # ========== 图1: 并排对比 Ground Truth vs Prediction ==========
     fig1 = plt.figure(figsize=(14, 6))
-    
+
     # 左图: 真实值 Ground Truth
     ax1 = fig1.add_subplot(1, 2, 1, projection='3d')
     plot_pure_manifold(gt_series, effective_tau, ax1, PLOT_COLOR_GT)
     ax1.set_title("Ground Truth", fontsize=14)
-    
+
     # 右图: 预测值 Prediction
     ax2 = fig1.add_subplot(1, 2, 2, projection='3d')
     plot_pure_manifold(pred_series, effective_tau, ax2, PLOT_COLOR_PRED)
     ax2.set_title("Prediction", fontsize=14)
-    
+
     plt.tight_layout()
-    
+
     # 保存图片
-    save_path1 = f"../predictions/psr_gt_vs_pred_var{VAR_IDX}.png"
+    save_path1 = args.predictions.with_name(f"{output_prefix}_gt_vs_pred.png")
     fig1.savefig(save_path1, dpi=150, bbox_inches='tight')
     print(f"\nFigure 1 (Side by Side) saved to: {save_path1}")
-    
+
     # ========== 图2: 叠加对比 (同一坐标系) ==========
     fig2 = plt.figure(figsize=(10, 8))
     ax3 = fig2.add_subplot(1, 1, 1, projection='3d')
-    
+
     # 绘制两条流形
     plot_pure_manifold(gt_series, effective_tau, ax3, PLOT_COLOR_GT)
     plot_pure_manifold(pred_series, effective_tau, ax3, PLOT_COLOR_PRED)
-    
+
     # 添加图例
-    from matplotlib.lines import Line2D
     legend_elements = [
         Line2D([0], [0], color=PLOT_COLOR_GT, linewidth=2, label='Ground Truth'),
         Line2D([0], [0], color=PLOT_COLOR_PRED, linewidth=2, label='Prediction')
     ]
     ax3.legend(handles=legend_elements, loc='upper right', fontsize=12)
     ax3.set_title("PSR: Ground Truth vs Prediction (Overlay)", fontsize=14)
-    
+
     plt.tight_layout()
-    
-    save_path2 = f"../predictions/psr_overlay_var{VAR_IDX}.png"
+
+    save_path2 = args.predictions.with_name(f"{output_prefix}_overlay.png")
     fig2.savefig(save_path2, dpi=150, bbox_inches='tight')
     print(f"Figure 2 (Overlay) saved to: {save_path2}")
-    
-    plt.show()
 
-except Exception as e:
-    print(f"绘图过程中出错: {e}")
-    import traceback
-    traceback.print_exc()
+    plt.close(fig1)
+    plt.close(fig2)
+
+
+if __name__ == '__main__':
+    main()
