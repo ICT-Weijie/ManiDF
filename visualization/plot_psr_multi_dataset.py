@@ -1,6 +1,6 @@
 """
 多数据集的相空间重构(PSR) 3D可视化
-四行布局：Ground Truth vs Baseline vs APN vs Ours (ManiDF)
+四行布局：Ground Truth vs Baseline vs APN vs ManiDF
 """
 import numpy as np
 import matplotlib.pyplot as plt
@@ -10,30 +10,30 @@ from matplotlib.colors import LinearSegmentedColormap
 from scipy.stats import gaussian_kde
 
 # ============ 1) 核心配置 ============
-# 按数据集组织，每个数据集包含 baseline、apn 和 ours 的路径
+# 按数据集组织，每个数据集包含 baseline、apn 和 manidf 的路径
 DATASETS = {
     "Activity": {
         "baseline": "../predictions/activity_baseline_def_300.0patch_300.0stride_1layer_0.001lr_predictions.npz",
         "apn": "../predictions/activity_APN_def_300.0patch_300.0stride_1layer_0.001lr_predictions.npz",
-        "ours": "../predictions/activity_ManiDF_def_300.0patch_300.0stride_1layer_0.001lr_predictions.npz",
+        "manidf": "../predictions/seed_1/activity_ManiDF_def_300.0patch_300.0stride_1layer_0.005lr_predictions.npz",
         "var_idx": 0,
     },
-    "Physionet": {
+    "PhysioNet": {
         "baseline": "../predictions/physionet_baseline_def_8.0patch_8.0stride_1layer_0.001lr_predictions.npz",
         "apn": "../predictions/physionet_APN_def_8.0patch_8.0stride_2layer_0.01lr_predictions.npz",
-        "ours": "../predictions/physionet_ManiDF_def_8.0patch_8.0stride_1layer_0.001lr_predictions.npz",
+        "manidf": "../predictions/seed_1/physionet_ManiDF_def_8.0patch_8.0stride_1layer_0.001lr_predictions.npz",
         "var_idx": 21,
     },
     "USHCN": {
         "baseline": "../predictions/ushcn_baseline_def_24.0patch_24.0stride_1layer_0.001lr_predictions.npz",
         "apn": "../predictions/ushcn_APN_def_24.0patch_24.0stride_2layer_0.01lr_predictions.npz",
-        "ours": "../predictions/ushcn_ManiDF_def_24.0patch_24.0stride_1layer_0.0001lr_predictions.npz",
+        "manidf": "../predictions/seed_1/ushcn_ManiDF_def_24.0patch_24.0stride_1layer_0.001lr_predictions.npz",
         "var_idx": 4,
     },
     "MIMIC": {
         "baseline": "../predictions/mimic_baseline_def_8.0patch_8.0stride_1layer_0.005lr_predictions.npz",
         "apn": "../predictions/mimic_APN_def_8.0patch_8.0stride_2layer_0.01lr_predictions.npz",
-        "ours": "../predictions/mimic_ManiDF_def_8.0patch_8.0stride_1layer_0.005lr_predictions.npz",
+        "manidf": "../predictions/seed_1/mimic_ManiDF_def_8.0patch_8.0stride_1layer_0.005lr_predictions.npz",
         "var_idx": 42,
     },
 }
@@ -46,9 +46,9 @@ LIMIT = 2.0                   # 坐标轴范围
 # ===================
 
 PLOT_COLOR_GT = "#1838AB"       # Ground Truth 深蓝色
-PLOT_COLOR_BASELINE = "#2ECC71" # Baseline 红色
+PLOT_COLOR_BASELINE = "#2ECC71" # Baseline 绿色
 PLOT_COLOR_APN = "#9B59B6"      # APN 紫色
-PLOT_COLOR_OURS = "#E74C3C"     # Ours (ManiDF) 绿色
+PLOT_COLOR_MANIDF = "#E74C3C"     # ManiDF 红色
 ALPHA = 0.7
 LINEWIDTH = 0.8
 
@@ -100,7 +100,7 @@ def process_and_plot(remove_outliers=False):
     """处理数据并绘图，remove_outliers控制是否去除异常值"""
     n_datasets = len(DATASETS)
     
-    # 创建 4行 x n_datasets列 的布局 (GT / Baseline / APN / Ours)
+    # 创建 4行 x n_datasets列 的布局 (GT / Baseline / APN / ManiDF)
     fig = plt.figure(figsize=(6 * n_datasets, 20))
     
     mode_str = "去除异常值" if remove_outliers else "原始数据"
@@ -114,7 +114,7 @@ def process_and_plot(remove_outliers=False):
         # 加载原始数据（不标准化）
         pred_baseline_raw, gt_raw = load_npz_raw(config["baseline"], config["var_idx"])
         pred_apn_raw, _ = load_npz_raw(config["apn"], config["var_idx"])
-        pred_ours_raw, _ = load_npz_raw(config["ours"], config["var_idx"])
+        pred_manidf_raw, _ = load_npz_raw(config["manidf"], config["var_idx"])
         
         n_points_raw = len(gt_raw)
         
@@ -123,12 +123,12 @@ def process_and_plot(remove_outliers=False):
             gt_data = remove_outliers_iqr(gt_raw)
             pred_baseline_data = remove_outliers_iqr(pred_baseline_raw)
             pred_apn_data = remove_outliers_iqr(pred_apn_raw)
-            pred_ours_data = remove_outliers_iqr(pred_ours_raw)
+            pred_manidf_data = remove_outliers_iqr(pred_manidf_raw)
         else:
             gt_data = gt_raw
             pred_baseline_data = pred_baseline_raw
             pred_apn_data = pred_apn_raw
-            pred_ours_data = pred_ours_raw
+            pred_manidf_data = pred_manidf_raw
         
         n_points_clean = len(gt_data)
         
@@ -140,7 +140,7 @@ def process_and_plot(remove_outliers=False):
         gt = standardize_with_clip(gt_data, scaler, LIMIT)
         pred_baseline = standardize_with_clip(pred_baseline_data, scaler, LIMIT)
         pred_apn = standardize_with_clip(pred_apn_data, scaler, LIMIT)
-        pred_ours = standardize_with_clip(pred_ours_data, scaler, LIMIT)
+        pred_manidf = standardize_with_clip(pred_manidf_data, scaler, LIMIT)
         
         max_tau = len(gt) // 3
         effective_tau = min(TAU, max_tau)
@@ -165,10 +165,10 @@ def process_and_plot(remove_outliers=False):
         plot_psr(pred_apn, effective_tau, ax3, PLOT_COLOR_APN)
         ax3.set_title(f"APN", fontsize=14)
         
-        # 第四行: Ours (ManiDF)
+        # 第四行: ManiDF
         ax4 = fig.add_subplot(4, n_datasets, 3 * n_datasets + col + 1, projection='3d')
-        plot_psr(pred_ours, effective_tau, ax4, PLOT_COLOR_OURS)
-        ax4.set_title(f"Ours (ManiDF)", fontsize=14)
+        plot_psr(pred_manidf, effective_tau, ax4, PLOT_COLOR_MANIDF)
+        ax4.set_title("ManiDF", fontsize=14)
     
     plt.tight_layout()
     
