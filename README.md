@@ -4,6 +4,8 @@
 
 🎉 **Our paper has been accepted to AAAI 2027! Congratulations to the team!**
 
+https://arxiv.org/html/2612.15218
+
 ## Motivation
 
 In irregular multivariate time series, variables are observed at different times. Aligning them to a shared time grid can introduce apparent observations that distort the geometry of a trajectory.
